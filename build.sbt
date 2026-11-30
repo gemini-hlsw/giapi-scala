@@ -1,4 +1,4 @@
-ThisBuild / tlBaseVersion := "0.5"
+ThisBuild / tlBaseVersion := "0.6"
 
 ThisBuild / tlCiReleaseBranches += "gpp"
 
@@ -20,7 +20,6 @@ lazy val giapi = project
         "org.typelevel"      %%% "cats-effect"             % "3.7.1",
         "co.fs2"             %%% "fs2-core"                % "3.14.0",
         "org.typelevel"      %%% "mouse"                   % "1.4.0",
-        "edu.gemini"         %%% "lucuma-core"             % "0.269.1",
         "edu.gemini.aspen"     % "giapi-status-service"    % "0.6.7",
         "edu.gemini.jms"       % "jms-activemq-provider"   % "1.6.7",
         "edu.gemini.aspen.gmp" % "gmp-commands-jms-bridge" % "0.6.7",
