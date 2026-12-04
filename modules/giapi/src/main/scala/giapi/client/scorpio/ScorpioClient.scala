@@ -11,9 +11,8 @@ import giapi.client.GiapiClient
 /** Client for Scorpio */
 sealed trait ScorpioClient[F[_]] extends GiapiClient[F]
 
-object ScorpioClient {
-  private final class ScorpioClientImpl[F[_]](override val giapi: Giapi[F])
-      extends ScorpioClient[F]
+object ScorpioClient:
+  private final class ScorpioClientImpl[F[_]](override val giapi: Giapi[F]) extends ScorpioClient[F]
 
   def simulatedScorpioClient[F[_]: Temporal]: Resource[F, ScorpioClient[F]] =
     Giapi.simulatedGiapiConnection[F].newGiapiConnection.map(new ScorpioClientImpl(_))
@@ -26,4 +25,3 @@ object ScorpioClient {
       .giapiConnection[F](s"$name-commands", url, Nil)
       .newGiapiConnection
       .map(new ScorpioClientImpl(_))
-}
