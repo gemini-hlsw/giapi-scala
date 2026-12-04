@@ -18,7 +18,7 @@ lazy val giapi = project
       Seq(
         "org.typelevel"      %%% "cats-core"               % catsVersion,
         "org.typelevel"      %%% "cats-effect"             % "3.7.1",
-        "co.fs2"             %%% "fs2-core"                % "3.14.0",
+        "co.fs2"             %%% "fs2-core"                % "3.16.0",
         "org.typelevel"      %%% "mouse"                   % "1.4.0",
         "edu.gemini.aspen"     % "giapi-status-service"    % "0.6.7",
         "edu.gemini.jms"       % "jms-activemq-provider"   % "1.6.7",
@@ -28,7 +28,7 @@ lazy val giapi = project
         "org.typelevel"      %%% "discipline-munit"        % "2.0.0"     % Test,
         "org.typelevel"      %%% "munit-cats-effect"       % "2.2.1"     % Test,
         "edu.gemini.aspen.gmp" % "gmp-statusdb"            % "0.3.7"     % Test,
-        "ch.qos.logback"       % "logback-classic"         % "1.6.5"     % Test
+        "ch.qos.logback"       % "logback-classic"         % "1.6.8"     % Test
       ),
     Test / fork := true
   )
