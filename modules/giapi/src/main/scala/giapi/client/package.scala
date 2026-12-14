@@ -12,17 +12,25 @@ import cats.effect.std.UUIDGen
 import cats.syntax.all.*
 import edu.gemini.aspen.giapi.commands.HandlerResponse.Response
 import edu.gemini.aspen.giapi.commands.SequenceCommand
+import edu.gemini.aspen.giapi.data.ObservationEvent
 import edu.gemini.aspen.giapi.status.StatusHandler
 import edu.gemini.aspen.giapi.status.StatusItem
 import edu.gemini.aspen.giapi.statusservice.StatusHandlerAggregate
 import edu.gemini.aspen.giapi.statusservice.StatusService
+import edu.gemini.aspen.giapi.util.jms.JmsKeys
 import edu.gemini.aspen.giapi.util.jms.status.StatusGetter
 import edu.gemini.jms.activemq.provider.ActiveMQJmsProvider
+import edu.gemini.jms.api.BaseMessageConsumer
+import edu.gemini.jms.api.DestinationData
+import edu.gemini.jms.api.DestinationType
 import fs2.Stream
 import giapi.client.commands.*
 import giapi.client.commands.Command
 import giapi.client.commands.CommandResult
 
+import java.util.logging.Logger
+import javax.jms.Message
+import javax.jms.MessageListener
 import scala.concurrent.duration.*
 import scala.reflect.ClassTag
 
@@ -57,6 +65,28 @@ package client {
 
     implicit val floatItemGetter: ItemGetter[Float] = new ItemGetter[Float] {}
   }
+
+  final case class ObsEvent(event: ObservationEvent, fileName: String, dataLabel: String)
+
+  object ObsEvent:
+    // Not yet in JmsKeys of the 0.6.7 java artifacts
+    private val DataLabelKey = "OBSEVENT_DATALABEL"
+
+    private[client] def fromMessage(m: Message): Either[String, ObsEvent] =
+      Either
+        .catchNonFatal:
+          for {
+            name  <- Option(m.getStringProperty(JmsKeys.GMP_DATA_OBSEVENT_NAME))
+                       .toRight("Observation event without a name")
+            file  <- Option(m.getStringProperty(JmsKeys.GMP_DATA_OBSEVENT_FILENAME))
+                       .toRight(s"Observation event $name without a file name")
+            event <- Either
+                       .catchOnly[IllegalArgumentException](ObservationEvent.valueOf(name))
+                       .leftMap(_ => s"Unknown observation event $name")
+            label  = Option(m.getStringProperty(DataLabelKey)).filter(_.trim.nonEmpty)
+          } yield ObsEvent(event, file, label.getOrElse(file))
+        .leftMap(_.getMessage)
+        .flatten
 
   /**
    * Represents a connection to a GIAPi based instrument
@@ -101,6 +131,12 @@ package client {
      * Returns a stream of values for the status item.
      */
     def stream[A: ItemGetter](statusItem: String): F[Stream[F, A]]
+
+    /**
+     * Observation events. The subscription is live once the resource is acquired. Events sent
+     * before that are lost. Empty unless the connection overrides it.
+     */
+    def obsEvents: Resource[F, Stream[F, ObsEvent]] = Resource.pure(Stream.empty)
 
     /**
      * Close the connection
@@ -186,6 +222,29 @@ package client {
         } yield i
       }
 
+    private val obsEventLog = Logger.getLogger("giapi.client.ObsEvent")
+
+    private def obsEventStream[F[_]: Async as F](
+      c: ActiveMQJmsProvider
+    ): Resource[F, Stream[F, ObsEvent]] =
+      for {
+        q <- Resource.eval(Queue.unbounded[F, ObsEvent])
+        d <- Dispatcher.sequential[F](true)
+        _ <- Resource.make(F.blocking {
+               val listener: MessageListener = m =>
+                 ObsEvent
+                   .fromMessage(m)
+                   .fold(obsEventLog.warning, e => d.unsafeRunAndForget(q.offer(e)))
+               val consumer                  = new BaseMessageConsumer(
+                 "obsEvents",
+                 new DestinationData(JmsKeys.GMP_DATA_OBSEVENT_DESTINATION, DestinationType.TOPIC),
+                 listener
+               )
+               consumer.startJms(c)
+               consumer
+             })(consumer => F.blocking(consumer.stopJms()))
+      } yield Stream.fromQueueUnterminated(q)
+
     /**
      * Interpreter on F
      *
@@ -201,6 +260,7 @@ package client {
     ): GiapiConnection[F] =
       new GiapiConnection[F] {
         private def giapi(
+          c:  ActiveMQJmsProvider,
           sg: StatusGetter,
           cc: CommandSenderClient[F],
           ss: StatusStreamer
@@ -229,6 +289,9 @@ package client {
             override def stream[A: ItemGetter](statusItem: String): F[Stream[F, A]] =
               streamItem[F, A](ss.aggregate, statusItem)
 
+            override def obsEvents: Resource[F, Stream[F, ObsEvent]] =
+              obsEventStream[F](c)
+
             override def close: F[Unit] =
               for {
                 _ <- Sync[F].delay(sg.stopJms())
@@ -242,7 +305,7 @@ package client {
             sg <- Resource.eval(statusGetter[F](c))
             cc <- commandSenderClient[F](name, c)
             ss <- Resource.eval(statusStreamer[F](c, prefixes))
-            g  <- giapi(sg, cc, ss)
+            g  <- giapi(c, sg, cc, ss)
           } yield g
 
         private def amq: Resource[F, ActiveMQJmsProvider] =
