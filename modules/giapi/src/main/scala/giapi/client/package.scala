@@ -31,7 +31,6 @@ import org.typelevel.log4cats.LoggerFactory
 
 import javax.jms.Message
 import javax.jms.MessageListener
-import scala.annotation.unused
 import scala.concurrent.duration.*
 import scala.reflect.ClassTag
 
