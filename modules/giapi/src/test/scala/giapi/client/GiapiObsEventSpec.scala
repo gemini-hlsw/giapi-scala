@@ -9,11 +9,15 @@ import edu.gemini.aspen.giapi.data.ObservationEvent
 import edu.gemini.aspen.giapi.util.jms.JmsKeys
 import munit.CatsEffectSuite
 import org.apache.activemq.ActiveMQConnectionFactory
+import org.typelevel.log4cats.LoggerFactory
+import org.typelevel.log4cats.slf4j.Slf4jFactory
 
 import javax.jms.Session
 import scala.concurrent.duration.*
 
 final class GiapiObsEventSpec extends CatsEffectSuite:
+
+  given LoggerFactory[IO] = Slf4jFactory.create[IO]
 
   def publish(amqUrl: String, events: List[Map[String, String]]): IO[Unit] = IO.blocking:
     val connection = new ActiveMQConnectionFactory(amqUrl).createConnection()

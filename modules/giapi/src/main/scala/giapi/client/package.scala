@@ -27,10 +27,11 @@ import fs2.Stream
 import giapi.client.commands.*
 import giapi.client.commands.Command
 import giapi.client.commands.CommandResult
+import org.typelevel.log4cats.LoggerFactory
 
-import java.util.logging.Logger
 import javax.jms.Message
 import javax.jms.MessageListener
+import scala.annotation.unused
 import scala.concurrent.duration.*
 import scala.reflect.ClassTag
 
@@ -136,7 +137,7 @@ package client {
      * Observation events. The subscription is live once the resource is acquired. Events sent
      * before that are lost. Empty unless the connection overrides it.
      */
-    def obsEvents: Resource[F, Stream[F, ObsEvent]] = Resource.pure(Stream.empty)
+    def obsEvents(using LoggerFactory[F]): Resource[F, Stream[F, ObsEvent]]
 
     /**
      * Close the connection
@@ -222,19 +223,16 @@ package client {
         } yield i
       }
 
-    private val obsEventLog = Logger.getLogger("giapi.client.ObsEvent")
-
-    private def obsEventStream[F[_]: Async as F](
+    private def obsEventStream[F[_]: {Async as F, LoggerFactory as LF}](
       c: ActiveMQJmsProvider
     ): Resource[F, Stream[F, ObsEvent]] =
       for {
+        L <- Resource.eval(LF.fromName("giapi.client.ObsEvent"))
         q <- Resource.eval(Queue.unbounded[F, ObsEvent])
         d <- Dispatcher.sequential[F](true)
         _ <- Resource.make(F.blocking {
-               val listener: MessageListener = m =>
-                 ObsEvent
-                   .fromMessage(m)
-                   .fold(obsEventLog.warning, e => d.unsafeRunAndForget(q.offer(e)))
+               val listener: MessageListener =
+                 m => d.unsafeRunAndForget(ObsEvent.fromMessage(m).fold(L.warn(_), q.offer))
                val consumer                  = new BaseMessageConsumer(
                  "obsEvents",
                  new DestinationData(JmsKeys.GMP_DATA_OBSEVENT_DESTINATION, DestinationType.TOPIC),
@@ -288,7 +286,7 @@ package client {
             override def stream[A: ItemGetter](statusItem: String): F[Stream[F, A]] =
               streamItem[F, A](ss.aggregate, statusItem)
 
-            override def obsEvents: Resource[F, Stream[F, ObsEvent]] =
+            override def obsEvents(using LoggerFactory[F]): Resource[F, Stream[F, ObsEvent]] =
               obsEventStream[F](c)
 
             override def close: F[Unit] =
@@ -332,6 +330,9 @@ package client {
         override def stream[A: ItemGetter](statusItem: String): Id[Stream[Id, A]] =
           sys.error(s"Cannot read $statusItem")
 
+        def obsEvents(using LoggerFactory[Id]): Resource[Id, Stream[Id, ObsEvent]] =
+          Resource.pure(Stream.empty)
+
         override def command(command: Command, timeout: FiniteDuration): Id[CommandResult] =
           CommandResult(Response.COMPLETED)
 
@@ -341,7 +342,7 @@ package client {
     /**
      * Simulator interpreter on IO, Reading items will fail and all commands will succeed
      */
-    def simulatedGiapiConnection[F[_]](implicit
+    def simulatedGiapiConnection[F[_]](using
       T: Temporal[F],
       F: ApplicativeError[F, Throwable]
     ): GiapiConnection[F] = new GiapiConnection[F]:
@@ -362,6 +363,9 @@ package client {
             T.sleep(5.seconds) *>
               F.pure(CommandResult(Response.COMPLETED))
           }
+
+        def obsEvents(using LoggerFactory[F]): Resource[F, Stream[F, ObsEvent]] =
+          Resource.pure(Stream.empty)
 
         override def close: F[Unit] = F.unit
       })
