@@ -253,7 +253,7 @@ package client {
      * @tparam F
      *   Effect type
      */
-    def giapiConnection[F[_]: Async: UUIDGen](
+    def giapiConnection[F[_]: {Async as F, UUIDGen}](
       name:     String,
       url:      String,
       prefixes: List[String] = Nil
@@ -271,14 +271,13 @@ package client {
               getO[A](statusItem).flatMap {
                 case Some(a) => a.pure[F]
                 case None    =>
-                  Sync[F].raiseError(GiapiException(s"Status item $statusItem not found"))
+                  F.raiseError(GiapiException(s"Status item $statusItem not found"))
               }
 
             def getO[A: ItemGetter](statusItem: String): F[Option[A]] =
-              Sync[F].delay {
+              F.delay:
                 val item = sg.getStatusItem[A](statusItem)
                 Option(item).map(_.getValue)
-              }
 
             override def command(
               command: Command,
@@ -294,7 +293,7 @@ package client {
 
             override def close: F[Unit] =
               for {
-                _ <- Sync[F].delay(sg.stopJms())
+                _ <- F.delay(sg.stopJms())
                 _ <- ss.ss.traverse(ss => Sync[F].delay(ss.stopJms()))
               } yield ()
 
@@ -309,11 +308,11 @@ package client {
           } yield g
 
         private def amq: Resource[F, ActiveMQJmsProvider] =
-          Resource.make(Sync[F].delay {
+          Resource.make(F.delay {
             val amq = new ActiveMQJmsProvider(url)
             amq.startConnection()
             amq
-          })(c => Sync[F].delay(c.stopConnection()))
+          })(c => F.delay(c.stopConnection()))
 
         def newGiapiConnection: Resource[F, Giapi[F]] =
           amq.flatMap(build)
@@ -322,18 +321,22 @@ package client {
     /**
      * Interpreter on Id
      */
-    def giapiConnectionId: GiapiConnection[Id] = new GiapiConnection[Id] {
+    def giapiConnectionId: GiapiConnection[Id] = new GiapiConnection[Id]:
       override def newGiapiConnection: Resource[Id, Giapi[Id]] = Resource.pure(new Giapi[Id] {
-        override def get[A: ItemGetter](statusItem: String): Id[A]                         =
+
+        override def get[A: ItemGetter](statusItem: String): Id[A] =
           sys.error(s"Cannot read $statusItem")
-        override def getO[A: ItemGetter](statusItem: String): Id[Option[A]]                = None
-        override def stream[A: ItemGetter](statusItem: String): Id[Stream[Id, A]]          =
+
+        override def getO[A: ItemGetter](statusItem: String): Id[Option[A]] = None
+
+        override def stream[A: ItemGetter](statusItem: String): Id[Stream[Id, A]] =
           sys.error(s"Cannot read $statusItem")
+
         override def command(command: Command, timeout: FiniteDuration): Id[CommandResult] =
           CommandResult(Response.COMPLETED)
-        override def close: Id[Unit]                                                       = ()
+
+        override def close: Id[Unit] = ()
       })
-    }
 
     /**
      * Simulator interpreter on IO, Reading items will fail and all commands will succeed
@@ -341,13 +344,16 @@ package client {
     def simulatedGiapiConnection[F[_]](implicit
       T: Temporal[F],
       F: ApplicativeError[F, Throwable]
-    ): GiapiConnection[F] = new GiapiConnection[F] {
+    ): GiapiConnection[F] = new GiapiConnection[F]:
       override def newGiapiConnection: Resource[F, Giapi[F]] = Resource.pure(new Giapi[F] {
-        override def get[A: ItemGetter](statusItem: String): F[A]                             =
+        override def get[A: ItemGetter](statusItem: String): F[A] =
           F.raiseError(new RuntimeException(s"Cannot read $statusItem"))
-        override def getO[A: ItemGetter](statusItem: String): F[Option[A]]                    = F.pure(None)
-        override def stream[A: ItemGetter](statusItem: String): F[Stream[F, A]]               =
+
+        override def getO[A: ItemGetter](statusItem: String): F[Option[A]] = F.pure(None)
+
+        override def stream[A: ItemGetter](statusItem: String): F[Stream[F, A]] =
           F.pure(Stream.empty.covary[F])
+
         override def command(command: Command, timeout: FiniteDuration): F[CommandCallResult] =
           if (command.sequenceCommand === SequenceCommand.OBSERVE) {
             T.sleep(timeout) *>
@@ -356,9 +362,9 @@ package client {
             T.sleep(5.seconds) *>
               F.pure(CommandResult(Response.COMPLETED))
           }
-        override def close: F[Unit]                                                           = F.unit
+
+        override def close: F[Unit] = F.unit
       })
-    }
 
   }
 
