@@ -1,4 +1,4 @@
-// Copyright (c) 2016-2025 Association of Universities for Research in Astronomy, Inc. (AURA)
+// Copyright (c) 2016-2026 Association of Universities for Research in Astronomy, Inc. (AURA)
 // For license information see LICENSE or https://opensource.org/licenses/BSD-3-Clause
 
 package giapi.client
@@ -6,7 +6,6 @@ package giapi.client
 import cats.effect.Async
 import cats.effect.Resource
 import cats.effect.Sync
-import cats.effect.std.UUIDGen
 import cats.syntax.all.*
 import edu.gemini.aspen.giapi.commands.HandlerResponse
 import edu.gemini.aspen.giapi.commands.HandlerResponse.Response
@@ -18,6 +17,7 @@ import giapi.client.commands.CommandCallResult
 import giapi.client.commands.CommandResult
 import giapi.client.commands.CommandResultException
 
+import java.util.UUID
 import javax.jms.Connection
 import javax.jms.DeliveryMode
 import javax.jms.MapMessage
@@ -102,7 +102,7 @@ object CommandSenderClient {
     override def sendCommand(command: Command): F[CommandCallResult] =
       Async[F].async(cb =>
         for {
-          id    <- UUIDGen.randomUUID.map(_.toString)
+          id    <- Sync[F].blocking(UUID.randomUUID.toString)
           reply <-
             Sync[F]
               .delay {

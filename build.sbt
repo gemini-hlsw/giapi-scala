@@ -1,5 +1,8 @@
-ThisBuild / tlBaseVersion      := "0.3"
-ThisBuild / crossScalaVersions := Seq("2.13.18", "3.6.3")
+ThisBuild / tlBaseVersion      := "0.8"
+ThisBuild / crossScalaVersions := Seq("2.13.18", "3.10.1")
+
+// seqexec uses this library on Java 17
+ThisBuild / tlJdkRelease := Some(17)
 
 ThisBuild / tlCiReleaseBranches += "main"
 
@@ -9,7 +12,7 @@ ThisBuild / resolvers += "Gemini Repository".at(
 
 lazy val root = project.in(file(".")).aggregate(giapi).enablePlugins(NoPublishPlugin)
 
-val catsVersion = "2.12.0"
+val catsVersion = "2.13.0"
 
 lazy val giapi = project
   .in(file("modules/giapi"))
@@ -18,10 +21,10 @@ lazy val giapi = project
     libraryDependencies ++=
       Seq(
         "org.typelevel"      %%% "cats-core"               % catsVersion,
-        "org.typelevel"      %%% "cats-effect"             % "3.5.7",
-        "co.fs2"             %%% "fs2-core"                % "3.11.0",
+        "org.typelevel"      %%% "cats-effect"             % "3.7.1",
+        "co.fs2"             %%% "fs2-core"                % "3.16.0",
         "org.typelevel"      %%% "mouse"                   % "1.4.0",
-        "edu.gemini"         %%% "lucuma-core"             % (if (tlIsScala3.value) "0.126.0" else "0.47.0"),
+        "edu.gemini"         %%% "lucuma-core"             % (if (tlIsScala3.value) "0.306.0" else "0.47.0"),
         "edu.gemini.aspen"     % "giapi-status-service"    % "0.6.7",
         "edu.gemini.jms"       % "jms-activemq-provider"   % "1.6.7",
         "edu.gemini.aspen.gmp" % "gmp-commands-jms-bridge" % "0.6.7",
