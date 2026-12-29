@@ -21,7 +21,7 @@ lazy val giapi = project
     libraryDependencies ++=
       Seq(
         "org.typelevel"      %%% "cats-core"               % catsVersion,
-        "org.typelevel"      %%% "cats-effect"             % "3.7.1",
+        "org.typelevel"      %%% "cats-effect"             % "3.7.2",
         "co.fs2"             %%% "fs2-core"                % "3.16.0",
         "org.typelevel"      %%% "mouse"                   % "1.4.0",
         "edu.gemini"         %%% "lucuma-core"             % (if (tlIsScala3.value) "0.306.1" else "0.47.0"),
